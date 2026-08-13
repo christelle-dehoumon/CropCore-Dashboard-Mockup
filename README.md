@@ -26,15 +26,16 @@ CropCore helps track stored batches, monitor storage conditions, and flag risks 
 
 ## Project Structure
 
-dashboard_mockup/
-├── index.html # Main dashboard markup
-├── styles.css # Styling
-├── script.js # Mock data, charts, navigation logic
-├── logocropcore.png # Logo used in the sidebar
-├── cropcore.jpeg # Additional brand asset
-├── dashboard_preview(1).png # Full dashboard preview
-└── assets/
-└── logo.svg
+```
+├── index.html              # Main dashboard markup
+├── styles.css              # Styling
+├── script.js               # Mock data, charts, navigation logic
+├── assets/
+│   └── logo-cropcore.png   # Sidebar logo (transparent PNG, used in index.html)
+├── dashboard-preview(1).png
+├── logo.png                # Legacy copy at repo root (unused; keep or remove locally)
+└── LICENSE
+```
 
 
 ## Getting Started

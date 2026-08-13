@@ -45,6 +45,9 @@
   .brand-logo-slot{
     flex-shrink:0; height:32px; max-width:160px; min-width:32px;
   }
+  .brand-logo-slot img{
+    display:block; height:32px; width:auto; max-width:100%; object-fit:contain;
+  }
   .brand-copy{ display:flex; flex-direction:column; gap:4px; }
   .sidebar-close{ margin-left:auto; }
   .brand .name{ font-weight:700; font-size:16px; line-height:1.05; letter-spacing:.05em; color:#fff; }
