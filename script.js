@@ -759,10 +759,12 @@ function renderBatchesPage(){
       <div class="card-header">
         <h3><i data-lucide="package" class="section-icon"></i> All Stored Batches (${filtered.length})</h3>
       </div>
+      <div class="table-wrap">
       <table>
         <thead><tr><th>Batch ID</th><th>Product</th><th>Quantity</th><th>Temperature</th><th>Humidity</th><th>FIFO Status</th><th>Last Updated</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
+      </div>
     </div>`;
 
   refreshLucideIcons();
@@ -998,7 +1000,7 @@ function initCharts(){
     ]},
     options:{ responsive:true, maintainAspectRatio:false,
       animation:{ duration:ANIM_DURATION, easing:ANIM_EASING },
-      scales:{ y:{min:0,max:25, grid:{color:gridColor}, ticks:{color:textColor}}, x:{grid:{display:false}, ticks:{color:textColor}} },
+      scales:{ y:{min:10,max:25, grid:{color:gridColor}, ticks:{color:textColor}}, x:{grid:{display:false}, ticks:{color:textColor, maxRotation:45, autoSkip:true}} },
       plugins:{ legend:{ position:'bottom', labels:{boxWidth:10, font:{size:9.5}, color:textColor} } } }
   });
 
@@ -1010,7 +1012,7 @@ function initCharts(){
     ]},
     options:{ responsive:true, maintainAspectRatio:false,
       animation:{ duration:ANIM_DURATION, easing:ANIM_EASING },
-      scales:{ y:{min:0,max:100, grid:{color:gridColor}, ticks:{color:textColor}}, x:{grid:{display:false}, ticks:{color:textColor}} },
+      scales:{ y:{min:0,max:100, grid:{color:gridColor}, ticks:{color:textColor}}, x:{grid:{display:false}, ticks:{color:textColor, maxRotation:45, autoSkip:true}} },
       plugins:{ legend:{ position:'bottom', labels:{boxWidth:10, font:{size:9.5}, color:textColor} } } }
   });
 
