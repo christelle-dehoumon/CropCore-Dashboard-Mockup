@@ -1,24 +1,91 @@
 // ---------------- DATA ----------------
-const stats = [
-  {icon:'factory', color:'var(--secondary)', bg:'rgba(239,108,0,.12)', label:'Storage Used', value:'132 / 240 m²', sub:'55% of capacity', subClass:''},
-  {icon:'archive', color:'var(--success)', bg:'rgba(76,175,80,.12)', label:'Stored Batches', value:'27', sub:'Total batches', subClass:''},
-  {icon:'thermometer', color:'var(--primary)', bg:'rgba(10,130,118,.12)', label:'Avg Temperature', value:'17.8 °C', sub:'Target: 15 – 20 °C', subClass:'good'},
-  {icon:'droplet', color:'var(--primary)', bg:'rgba(10,130,118,.12)', label:'Avg Humidity', value:'52%', sub:'Target: 50 – 55%', subClass:'good'},
-  {icon:'trending-up', color:'var(--success)', bg:'rgba(76,175,80,.12)', label:'Recovery Rate', value:'80%', sub:'Target: ≥ 80%', subClass:'good'},
-  {icon:'alert-circle', color:'var(--danger)', bg:'rgba(198,40,40,.12)', label:'Active Alerts', value:'1', sub:'Requires attention', subClass:'warn'},
+const STORAGE_TOTAL_M2 = 240;
+const STORAGE_USED_M2 = 132;
+const STORAGE_PCT = Math.round((STORAGE_USED_M2 / STORAGE_TOTAL_M2) * 100);
+
+const COMING_SOON_NAV = new Set(['storage', 'monitoring', 'analytics', 'alerts', 'reports']);
+
+const BATCH_PRODUCTS = [
+  'Ripe Mango', 'Grafted Mango Seedlings', 'Unripe Mango', 'Dried Mango',
+  'Overripe Mango (for processing)', 'Mango Pulp', 'Frozen Mango Chunks',
+  'Mango Puree', 'Pickled Mango', 'Green Mango', 'Alphonso Mango',
+  'Kent Mango', 'Tommy Atkins Mango', 'Mango Slices', 'Mango Jam Base',
+  'Dehydrated Mango', 'Mango Powder', 'Organic Mango', 'Export Grade Mango',
+  'Mango Concentrate', 'Semi-dried Mango', 'Mango Nectar Base', 'Baby Mango',
+  'Mango Fiber', 'Candied Mango', 'Mango Wine Base', 'Mango Compote',
 ];
 
-const batches = [
-  {id:'BT001', product:'Ripe Mango', icon:'box', qty:'420 kg', temp:'18.0 °C', hum:'52%', fifo:'Compliant', ok:true, updated:'31/07/2026 10:40 AM', capacity:'42 m²', reason:'—'},
-  {id:'BT002', product:'Grafted Mango Seedlings', icon:'box', qty:'380 kg', temp:'17.2 °C', hum:'51%', fifo:'Compliant', ok:true, updated:'31/07/2026 10:40 AM', capacity:'38 m²', reason:'—'},
-  {id:'BT003', product:'Unripe Mango', icon:'box', qty:'200 kg', temp:'21.0 °C', hum:'58%', fifo:'At Risk', ok:false, updated:'31/07/2026 10:35 AM', capacity:'20 m²', reason:'Temperature above target range'},
-  {id:'BT004', product:'Dried Mango', icon:'box', qty:'150 kg', temp:'16.5 °C', hum:'50%', fifo:'Compliant', ok:true, updated:'31/07/2026 10:20 AM', capacity:'15 m²', reason:'—'},
-  {id:'BT005', product:'Overripe Mango (for processing)', icon:'box', qty:'120 kg', temp:'17.7 °C', hum:'53%', fifo:'Compliant', ok:true, updated:'31/07/2026 10:15 AM', capacity:'12 m²', reason:'—'},
-];
+function formatBatchUpdated(dayOffset, hour, minute){
+  const d = new Date(2026, 6, 31, hour, minute);
+  d.setDate(d.getDate() - dayOffset);
+  return new Intl.DateTimeFormat('en-GB', {
+    day:'2-digit', month:'2-digit', year:'numeric',
+    hour:'numeric', minute:'2-digit', hour12:true,
+  }).format(d);
+}
+
+function generateBatches(){
+  const list = [];
+  for(let i = 1; i <= 27; i++){
+    const id = `BT${String(i).padStart(3, '0')}`;
+    if(i === 3){
+      list.push({
+        id, product:'Unripe Mango', icon:'box', qty:'200 kg', temp:'21.0 °C', hum:'58%',
+        fifo:'At Risk', ok:false, updated:formatBatchUpdated(0, 10, 35),
+        capacity:'20 m²', reason:'Temperature above target range',
+      });
+      continue;
+    }
+    const tempVal = (16 + ((i * 7) % 35) / 10).toFixed(1);
+    const humVal = 50 + (i % 5);
+    list.push({
+      id,
+      product: BATCH_PRODUCTS[i - 1],
+      icon:'box',
+      qty:`${120 + (i * 17) % 330} kg`,
+      temp:`${tempVal} °C`,
+      hum:`${humVal}%`,
+      fifo:'Compliant',
+      ok:true,
+      updated: formatBatchUpdated(i % 4, 9 + (i % 3), 10 + (i % 50)),
+      capacity:`${4 + (i % 7)} m²`,
+      reason:'—',
+    });
+  }
+  return list;
+}
+
+const batches = generateBatches();
+
+function computeAvgTemp(){
+  const sum = batches.reduce((acc, b) => acc + parseFloat(b.temp), 0);
+  return (sum / batches.length).toFixed(1);
+}
+
+function computeAvgHum(){
+  const sum = batches.reduce((acc, b) => acc + parseInt(b.hum, 10), 0);
+  return Math.round(sum / batches.length);
+}
+
+function buildStats(){
+  const avgTemp = computeAvgTemp();
+  const avgHum = computeAvgHum();
+  const alertCount = batches.filter(b => !b.ok).length;
+  return [
+    {icon:'factory', color:'var(--secondary)', bg:'rgba(239,108,0,.12)', label:'Storage Used', value:`${STORAGE_USED_M2} / ${STORAGE_TOTAL_M2} m²`, sub:`${STORAGE_PCT}% of capacity`, subClass:''},
+    {icon:'archive', color:'var(--success)', bg:'rgba(76,175,80,.12)', label:'Stored Batches', value:String(batches.length), sub:'Total batches', subClass:''},
+    {icon:'thermometer', color:'var(--primary)', bg:'rgba(10,130,118,.12)', label:'Avg Temperature', value:`${avgTemp} °C`, sub:'Target: 15 – 20 °C', subClass:'good'},
+    {icon:'droplet', color:'var(--primary)', bg:'rgba(10,130,118,.12)', label:'Avg Humidity', value:`${avgHum}%`, sub:'Target: 50 – 55%', subClass:'good'},
+    {icon:'trending-up', color:'var(--success)', bg:'rgba(76,175,80,.12)', label:'Recovery Rate', value:'80%', sub:'Target: ≥ 80%', subClass:'good'},
+    {icon:'alert-circle', color:'var(--danger)', bg:'rgba(198,40,40,.12)', label:'Active Alerts', value:String(alertCount), sub:'Requires attention', subClass:'warn', clickable:true},
+  ];
+}
+
+const stats = buildStats();
 
 const sensors = [
-  {icon:'thermometer', bg:'rgba(239,108,0,.12)', name:'Temperature Sensor', value:'17.8 °C', status:'Online', ok:true},
-  {icon:'droplet', bg:'rgba(10,130,118,.12)', name:'Humidity Sensor', value:'52%', status:'Online', ok:true},
+  {icon:'thermometer', bg:'rgba(239,108,0,.12)', name:'Temperature Sensor', value:`${computeAvgTemp()} °C`, status:'Online', ok:true},
+  {icon:'droplet', bg:'rgba(10,130,118,.12)', name:'Humidity Sensor', value:`${computeAvgHum()}%`, status:'Online', ok:true},
   {icon:'wifi', bg:'rgba(198,40,40,.12)', name:'IoT Gateway', value:'', status:'Not Installed', ok:false},
 ];
 
@@ -33,17 +100,93 @@ const navItems = [
   {id:'settings', icon:'settings', label:'Settings'},
 ];
 
-// ---------------- RENDER NAV ----------------
-const navEl = document.getElementById('nav');
-function refreshLucideIcons(){
-  if(window.lucide){ lucide.createIcons({ width: 18, height: 18, strokeWidth: 1.8, color:'currentColor' }); }
+// ---------------- TOASTS ----------------
+function showToast(message, duration = 3500){
+  const container = document.getElementById('toastContainer');
+  if(!container) return;
+  const toast = document.createElement('div');
+  toast.className = 'toast';
+  toast.setAttribute('role', 'status');
+  toast.textContent = message;
+  container.appendChild(toast);
+  requestAnimationFrame(() => toast.classList.add('show'));
+  setTimeout(() => {
+    toast.classList.remove('show');
+    toast.addEventListener('transitionend', () => toast.remove(), {once:true});
+  }, duration);
 }
+
+// ---------------- THEME ----------------
+function getCssVar(name){
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+function getGaugeColorForPct(pct){
+  if(pct <= 70) return getCssVar('--green');
+  if(pct <= 90) return getCssVar('--yellow');
+  return getCssVar('--red');
+}
+
+function hexToRgba(hex, alpha){
+  const raw = hex.replace('#', '');
+  const full = raw.length === 3 ? raw.split('').map(c => c + c).join('') : raw;
+  const num = parseInt(full, 16);
+  const r = (num >> 16) & 255;
+  const g = (num >> 8) & 255;
+  const b = num & 255;
+  return `rgba(${r},${g},${b},${alpha})`;
+}
+
+function cssColorToRgba(color, alpha){
+  if(color.startsWith('#')) return hexToRgba(color, alpha);
+  if(color.startsWith('rgb')){
+    const nums = color.match(/[\d.]+/g);
+    if(nums && nums.length >= 3) return `rgba(${nums[0]},${nums[1]},${nums[2]},${alpha})`;
+  }
+  return color;
+}
+
+let gaugeChart, tempChart, humChart;
+
+function updateChartTheme(){
+  if(!gaugeChart || !tempChart || !humChart) return;
+
+  const textColor = getCssVar('--text');
+  const gridColor = getCssVar('--panel-border');
+  const secondary = getCssVar('--secondary');
+  const primary = getCssVar('--primary');
+  const success = getCssVar('--success');
+  const fillColor = getGaugeColorForPct(STORAGE_PCT);
+
+  Chart.defaults.color = textColor;
+
+  gaugeChart.data.datasets[0].backgroundColor = [fillColor, gridColor];
+  gaugeChart.update('none');
+
+  [tempChart, humChart].forEach(chart => {
+    chart.options.scales.y.grid.color = gridColor;
+    chart.options.plugins.legend.labels.color = textColor;
+    chart.update('none');
+  });
+
+  tempChart.data.datasets[0].borderColor = secondary;
+  tempChart.data.datasets[0].backgroundColor = cssColorToRgba(secondary, 0.18);
+  tempChart.data.datasets[1].borderColor = success;
+  tempChart.update('none');
+
+  humChart.data.datasets[0].borderColor = primary;
+  humChart.data.datasets[0].backgroundColor = cssColorToRgba(primary, 0.18);
+  humChart.data.datasets[1].borderColor = success;
+  humChart.update('none');
+}
+
 function initTheme(){
   const storedTheme = localStorage.getItem('cropcore-theme');
   const theme = storedTheme === 'dark' ? 'dark' : 'light';
-  applyTheme(theme);
+  applyTheme(theme, false);
 }
-function applyTheme(theme){
+
+function applyTheme(theme, refreshCharts = true){
   if(theme === 'dark'){
     document.body.classList.add('dark-mode');
   } else {
@@ -52,24 +195,58 @@ function applyTheme(theme){
   localStorage.setItem('cropcore-theme', theme);
   const toggle = document.getElementById('themeToggle');
   if(toggle) toggle.checked = theme === 'dark';
+  if(refreshCharts) updateChartTheme();
 }
+
 function toggleTheme(){
   const isDark = document.body.classList.toggle('dark-mode');
   localStorage.setItem('cropcore-theme', isDark ? 'dark' : 'light');
   const toggle = document.getElementById('themeToggle');
   if(toggle) toggle.checked = isDark;
+  updateChartTheme();
 }
+
+// ---------------- TOPBAR CLOCK ----------------
+function initTopbarClock(){
+  const dateEl = document.getElementById('topbarDate');
+  const timeEl = document.getElementById('topbarTime');
+  if(!dateEl || !timeEl) return;
+
+  function tick(){
+    const now = new Date();
+    dateEl.textContent = new Intl.DateTimeFormat('en-US', {month:'long', year:'numeric'}).format(now);
+    timeEl.textContent = new Intl.DateTimeFormat('en-US', {hour:'numeric', minute:'2-digit', hour12:true}).format(now);
+  }
+  tick();
+  setInterval(tick, 60000);
+}
+
+// ---------------- RENDER NAV ----------------
+const navEl = document.getElementById('nav');
+
+function refreshLucideIcons(){
+  if(window.lucide){ lucide.createIcons({ width: 18, height: 18, strokeWidth: 1.8, color:'currentColor' }); }
+}
+
 navItems.forEach(item=>{
   const d = document.createElement('div');
   d.className = 'nav-item' + (item.id==='overview' ? ' active' : '');
   d.id = 'nav-'+item.id;
-  d.innerHTML = `<span class="nav-icon"><i data-lucide="${item.icon}"></i></span><span>${item.label}</span>`;
+  const soonBadge = COMING_SOON_NAV.has(item.id) ? '<span class="nav-soon-badge">Soon</span>' : '';
+  d.innerHTML = `<span class="nav-icon"><i data-lucide="${item.icon}"></i></span><span class="nav-label">${item.label}</span>${soonBadge}`;
   d.onclick = ()=>setPage(item.id);
   navEl.appendChild(d);
 });
 refreshLucideIcons();
 
 function setPage(id){
+  if(COMING_SOON_NAV.has(id)){
+    showToast('This section is coming soon');
+    navItems.forEach(i => document.getElementById('nav-'+i.id).classList.toggle('active', i.id === currentPage));
+    closeSidebar();
+    return;
+  }
+
   navItems.forEach(i=>document.getElementById('nav-'+i.id).classList.remove('active'));
   document.getElementById('nav-'+id).classList.add('active');
   const overview = document.getElementById('overviewPage');
@@ -96,24 +273,6 @@ function setPage(id){
   } else if(id==='settings'){
     overview.style.display='none'; other.style.display='block';
     renderSettingsPage();
-  } else {
-    overview.style.display='none'; other.style.display='block';
-    const sectionDescriptions = {
-      storage:'Overview of storage zones, available capacity and target tracking.',
-      monitoring:'Live sensor streams, threshold alerts and equipment status.',
-      analytics:'Historical trends, performance comparisons and key metrics.',
-      alerts:'Active incidents list, alert history and recommended actions.',
-      reports:'PDF/CSV exports, periodic summaries and performance overview.',
-      settings:'Notification settings, thresholds, users and configuration options.',
-    };
-    const desc = sectionDescriptions[id] || 'This section will be implemented in the next version of the dashboard during the system design phase.';
-    other.innerHTML = `
-      <div class="placeholder">
-        <b>${labels[id][0]}</b>
-        <p>${desc}</p>
-        <p>It will display relevant data and actions for this part of the dashboard.</p>
-        <p>These features will be completed in the next product iteration as the real system is designed.</p>
-      </div>`;
   }
   currentPage = id;
   toggleSearchVisibility(id);
@@ -137,7 +296,7 @@ function renderSettingsPage(){
             <div class="profile-email">user.email@cropcore.io</div>
           </div>
         </div>
-        <button class="btn-secondary" onclick="alert('Edit profile action')">Edit Profile</button>
+        <button class="btn-secondary" id="editProfileBtn">Edit Profile</button>
       </div>
       <div class="card settings-card">
         <div class="section-title">Appearance</div>
@@ -203,18 +362,21 @@ function renderSettingsPage(){
             <span>Security</span>
             <span class="setting-hint">Update login and password settings.</span>
           </div>
-          <button class="settings-action" onclick="alert('Change password action')">Change password</button>
+          <button class="settings-action" id="changePasswordBtn">Change password</button>
         </div>
         <div class="setting-row">
           <div class="setting-label">
             <span>Logout</span>
             <span class="setting-hint">Sign out of CropCore.</span>
           </div>
-          <button class="settings-action" onclick="alert('Logout action')">Logout</button>
+          <button class="settings-action" id="settingsLogoutBtn">Logout</button>
         </div>
       </div>
     </div>
   `;
+  document.getElementById('editProfileBtn')?.addEventListener('click', () => showToast('Edit profile — coming soon'));
+  document.getElementById('changePasswordBtn')?.addEventListener('click', () => showToast('Change password — coming soon'));
+  document.getElementById('settingsLogoutBtn')?.addEventListener('click', () => showToast('You have been logged out'));
   const themeToggle = document.getElementById('themeToggle');
   if(themeToggle){
     themeToggle.checked = document.body.classList.contains('dark-mode');
@@ -235,6 +397,11 @@ function matchesBatch(b, query){
 function filterBatches(query){
   if(!query) return batches;
   return batches.filter(b=>matchesBatch(b, query));
+}
+
+function getOverviewBatches(query){
+  const filtered = filterBatches(query);
+  return query ? filtered : filtered.slice(0, 5);
 }
 
 function renderBatchesPage(){
@@ -272,7 +439,7 @@ function renderBatchesPage(){
 const statRow = document.getElementById('statRow');
 stats.forEach(s=>{
   const d = document.createElement('div');
-  d.className='stat-card';
+  d.className = 'stat-card' + (s.clickable ? ' stat-card--clickable' : '');
   d.innerHTML = `
     <div class="stat-icon" style="background:${s.bg};color:${s.color}"><i data-lucide="${s.icon}"></i></div>
     <div>
@@ -280,9 +447,12 @@ stats.forEach(s=>{
       <div class="stat-value">${s.value}</div>
       <div class="stat-sub ${s.subClass}">${s.sub}</div>
     </div>`;
-  d.onclick = ()=>{ if(s.label==='Active Alerts') openAlertModal(); };
+  if(s.clickable){
+    d.onclick = () => openAlertModal();
+  }
   statRow.appendChild(d);
 });
+
 // ---------------- RENDER BATCH TABLE (overview) ----------------
 const tbody = document.getElementById('batchTableBody');
 const overviewSearch = document.getElementById('overviewSearch');
@@ -322,14 +492,14 @@ function handleSearchResultClick(id){
 function updateSearchResults(query){
   activeQuery = query;
   overviewSearch.value = query;
-  renderOverviewBatchRows(filterBatches(query));
+  renderOverviewBatchRows(getOverviewBatches(query));
   if(document.getElementById('otherPage').style.display !== 'none'){
     renderBatchesPage();
   }
   renderSearchDropdown(query);
 }
 
-renderOverviewBatchRows(batches);
+renderOverviewBatchRows(getOverviewBatches(''));
 
 overviewSearch?.addEventListener('input', e=>{
   const query = e.target.value.trim().toLowerCase();
@@ -369,15 +539,16 @@ sensors.forEach(s=>{
         <div style="font-size:10.5px;color:${s.ok?'var(--success)':'var(--danger)'}"><span class="dot" style="background:${s.ok?'var(--success)':'var(--danger)'}"></span>${s.status}</div>
       </div>
     </div>
-    <div style="color:var(--muted);font-size:12px;">${s.value} ›</div>`;
+    <div style="color:var(--muted);font-size:12px;">${s.value}</div>`;
   sensorList.appendChild(d);
 });
 refreshLucideIcons();
 
-
 // ---------------- MODALS ----------------
 function openAlertModal(){ document.getElementById('alertOverlay').classList.add('show'); }
-function closeModal(id){ document.getElementById(id).classList.remove('show'); }
+function closeModal(id){
+  document.getElementById(id).classList.remove('show');
+}
 function openBatchModal(id){
   const b = batches.find(x=>x.id===id);
   const el = document.getElementById('batchModalContent');
@@ -393,6 +564,7 @@ function openBatchModal(id){
     <div class="modal-row"><span>Note</span><b>${b.reason}</b></div>
     <button class="modal-close" onclick="closeModal('batchOverlay')">Close</button>`;
   document.getElementById('batchOverlay').classList.add('show');
+  refreshLucideIcons();
 }
 document.querySelectorAll('.overlay').forEach(o=>{
   o.addEventListener('click', e=>{ if(e.target===o) o.classList.remove('show'); });
@@ -418,19 +590,24 @@ menuToggle?.addEventListener('click', openSidebar);
 sidebarClose?.addEventListener('click', closeSidebar);
 sidebarBackdrop?.addEventListener('click', closeSidebar);
 
+document.getElementById('notifyBtn')?.addEventListener('click', () => {
+  showToast('Batch BT003 — High temperature detected!');
+});
+document.getElementById('sidebarLogoutBtn')?.addEventListener('click', () => {
+  showToast('You have been logged out');
+});
+
 // ---------------- CHARTS ----------------
-Chart.defaults.color = '#1a1a1a';
 Chart.defaults.font.family = 'Inter, "Segoe UI", Arial, sans-serif';
 
 const ANIM_DURATION = 1400;
 const ANIM_EASING = 'easeOutQuart';
 
-// small helper to animate a number counting up in sync with the chart fill
 function animateCounter(el, endValue, duration, decimals, suffix){
   const start = performance.now();
   function tick(now){
     const p = Math.min(1, (now - start) / duration);
-    const eased = 1 - Math.pow(1 - p, 4); // easeOutQuart, matches ANIM_EASING
+    const eased = 1 - Math.pow(1 - p, 4);
     const current = endValue * eased;
     el.textContent = current.toFixed(decimals) + suffix;
     if(p < 1) requestAnimationFrame(tick);
@@ -438,61 +615,87 @@ function animateCounter(el, endValue, duration, decimals, suffix){
   requestAnimationFrame(tick);
 }
 
-// ---- Gauge: starts empty, fills up to 55% ----
-const gaugeChart = new Chart(document.getElementById('gaugeChart'), {
-  type:'doughnut',
-  data:{ datasets:[{ data:[0,100], backgroundColor:['#F5A623','#d9e5e3'], borderWidth:0, cutout:'78%' }] },
-  options:{
-    responsive:true, maintainAspectRatio:false, rotation:-90, circumference:180,
-    animation:{ duration:ANIM_DURATION, easing:ANIM_EASING },
-    plugins:{legend:{display:false}, tooltip:{enabled:false}}
+function initCharts(){
+  const avgTemp = parseFloat(computeAvgTemp());
+  const avgHum = computeAvgHum();
+  const gridColor = getCssVar('--panel-border');
+  const fillColor = getGaugeColorForPct(STORAGE_PCT);
+  const secondary = getCssVar('--secondary');
+  const primary = getCssVar('--primary');
+  const success = getCssVar('--success');
+  const textColor = getCssVar('--text');
+
+  Chart.defaults.color = textColor;
+
+  gaugeChart = new Chart(document.getElementById('gaugeChart'), {
+    type:'doughnut',
+    data:{ datasets:[{ data:[0,100], backgroundColor:[fillColor, gridColor], borderWidth:0, cutout:'78%' }] },
+    options:{
+      responsive:true, maintainAspectRatio:false, rotation:-90, circumference:180,
+      animation:{ duration:ANIM_DURATION, easing:ANIM_EASING },
+      plugins:{legend:{display:false}, tooltip:{enabled:false}}
+    }
+  });
+
+  const gaugePctEl = document.querySelector('.gauge-pct');
+  requestAnimationFrame(()=>{
+    gaugeChart.data.datasets[0].data = [STORAGE_PCT, 100 - STORAGE_PCT];
+    gaugeChart.data.datasets[0].backgroundColor = [getGaugeColorForPct(STORAGE_PCT), getCssVar('--panel-border')];
+    gaugeChart.update();
+    animateCounter(gaugePctEl, STORAGE_PCT, ANIM_DURATION, 0, '%');
+  });
+
+  const hours = ['10:00','14:00','18:00','22:00','02:00','06:00','10:00'];
+  const tempTarget = [19.5, 19, 18.2, 17.5, 17, 17.3, avgTemp];
+  const tempTargetLine = [20, 20, 20, 20, 20, 20, 20];
+  const humTarget = [54, 53, 55, 58, 56, 53, avgHum];
+  const humTargetLine = [52, 52, 52, 52, 52, 52, 52];
+
+  tempChart = new Chart(document.getElementById('tempChart'), {
+    type:'line',
+    data:{ labels:hours, datasets:[
+      { label:'Temperature (°C)', data:hours.map(()=>0), borderColor:secondary, backgroundColor:cssColorToRgba(secondary, 0.18), fill:true, tension:.35, pointRadius:0, borderWidth:2 },
+      { label:'Target (15-20°C)', data:hours.map(()=>0), borderColor:success, borderDash:[4,4], pointRadius:0, borderWidth:1.5 },
+    ]},
+    options:{ responsive:true, maintainAspectRatio:false,
+      animation:{ duration:ANIM_DURATION, easing:ANIM_EASING },
+      scales:{ y:{min:0,max:25, grid:{color:gridColor}}, x:{grid:{display:false}} },
+      plugins:{ legend:{ position:'bottom', labels:{boxWidth:10, font:{size:9.5}, color:textColor} } } }
+  });
+
+  humChart = new Chart(document.getElementById('humChart'), {
+    type:'line',
+    data:{ labels:hours, datasets:[
+      { label:'Humidity (%)', data:hours.map(()=>0), borderColor:primary, backgroundColor:cssColorToRgba(primary, 0.18), fill:true, tension:.35, pointRadius:0, borderWidth:2 },
+      { label:'Target (50-55%)', data:hours.map(()=>0), borderColor:success, borderDash:[4,4], pointRadius:0, borderWidth:1.5 },
+    ]},
+    options:{ responsive:true, maintainAspectRatio:false,
+      animation:{ duration:ANIM_DURATION, easing:ANIM_EASING },
+      scales:{ y:{min:0,max:100, grid:{color:gridColor}}, x:{grid:{display:false}} },
+      plugins:{ legend:{ position:'bottom', labels:{boxWidth:10, font:{size:9.5}, color:textColor} } } }
+  });
+
+  requestAnimationFrame(()=>{
+    tempChart.data.datasets[0].data = tempTarget;
+    tempChart.data.datasets[1].data = tempTargetLine;
+    tempChart.update();
+    humChart.data.datasets[0].data = humTarget;
+    humChart.data.datasets[1].data = humTargetLine;
+    humChart.update();
+    updateChartTheme();
+  });
+}
+
+function onReady(fn){
+  if(document.readyState === 'loading'){
+    document.addEventListener('DOMContentLoaded', fn);
+  } else {
+    fn();
   }
-});
-const gaugePctEl = document.querySelector('.gauge-pct');
-requestAnimationFrame(()=>{
-  gaugeChart.data.datasets[0].data = [55,45];
-  gaugeChart.update();
-  animateCounter(gaugePctEl, 55, ANIM_DURATION, 0, '%');
-});
+}
 
-const hours = ['10:00','14:00','18:00','22:00','02:00','06:00','10:00'];
-
-// ---- Temperature trend: lines start flat at 0, rise to real values ----
-const tempTarget = [19.5,19,18.2,17.5,17,17.3,17.8];
-const tempTargetLine = [20,20,20,20,20,20,20];
-const tempChart = new Chart(document.getElementById('tempChart'), {
-  type:'line',
-  data:{ labels:hours, datasets:[
-    { label:'Temperature (°C)', data:hours.map(()=>0), borderColor:'var(--secondary)', backgroundColor:'rgba(239,108,0,.18)', fill:true, tension:.35, pointRadius:0, borderWidth:2 },
-    { label:'Target (15-20°C)', data:hours.map(()=>0), borderColor:'var(--success)', borderDash:[4,4], pointRadius:0, borderWidth:1.5 },
-  ]},
-  options:{ responsive:true, maintainAspectRatio:false,
-    animation:{ duration:ANIM_DURATION, easing:ANIM_EASING },
-    scales:{ y:{min:0,max:25, grid:{color:'#d9e5e3'}}, x:{grid:{display:false}} },
-    plugins:{ legend:{ position:'bottom', labels:{boxWidth:10, font:{size:9.5}, color:'#1a1a1a'} } } }
-});
-requestAnimationFrame(()=>{
-  tempChart.data.datasets[0].data = tempTarget;
-  tempChart.data.datasets[1].data = tempTargetLine;
-  tempChart.update();
-});
-
-// ---- Humidity trend: lines start flat at 0, rise to real values ----
-const humTarget = [54,53,55,58,56,53,52];
-const humTargetLine = [52,52,52,52,52,52,52];
-const humChart = new Chart(document.getElementById('humChart'), {
-  type:'line',
-  data:{ labels:hours, datasets:[
-    { label:'Humidity (%)', data:hours.map(()=>0), borderColor:'var(--primary)', backgroundColor:'rgba(10,130,118,.18)', fill:true, tension:.35, pointRadius:0, borderWidth:2 },
-    { label:'Target (50-55%)', data:hours.map(()=>0), borderColor:'var(--success)', borderDash:[4,4], pointRadius:0, borderWidth:1.5 },
-  ]},
-  options:{ responsive:true, maintainAspectRatio:false,
-    animation:{ duration:ANIM_DURATION, easing:ANIM_EASING },
-    scales:{ y:{min:0,max:100, grid:{color:'#d9e5e3'}}, x:{grid:{display:false}} },
-    plugins:{ legend:{ position:'bottom', labels:{boxWidth:10, font:{size:9.5}, color:'#1a1a1a'} } } }
-});
-requestAnimationFrame(()=>{
-  humChart.data.datasets[0].data = humTarget;
-  humChart.data.datasets[1].data = humTargetLine;
-  humChart.update();
+onReady(() => {
+  initTheme();
+  initTopbarClock();
+  initCharts();
 });
