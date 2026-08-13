@@ -119,6 +119,8 @@ function showToast(message, duration = 3500){
 
 // ---------------- THEME ----------------
 function getCssVar(name){
+  const bodyValue = getComputedStyle(document.body).getPropertyValue(name).trim();
+  if(bodyValue) return bodyValue;
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
@@ -166,6 +168,8 @@ function updateChartTheme(){
 
   [tempChart, humChart].forEach(chart => {
     chart.options.scales.y.grid.color = gridColor;
+    chart.options.scales.y.ticks = { ...chart.options.scales.y.ticks, color: textColor };
+    chart.options.scales.x.ticks = { ...chart.options.scales.x.ticks, color: textColor };
     chart.options.plugins.legend.labels.color = textColor;
     chart.update('none');
   });
@@ -994,7 +998,7 @@ function initCharts(){
     ]},
     options:{ responsive:true, maintainAspectRatio:false,
       animation:{ duration:ANIM_DURATION, easing:ANIM_EASING },
-      scales:{ y:{min:0,max:25, grid:{color:gridColor}}, x:{grid:{display:false}} },
+      scales:{ y:{min:0,max:25, grid:{color:gridColor}, ticks:{color:textColor}}, x:{grid:{display:false}, ticks:{color:textColor}} },
       plugins:{ legend:{ position:'bottom', labels:{boxWidth:10, font:{size:9.5}, color:textColor} } } }
   });
 
@@ -1006,7 +1010,7 @@ function initCharts(){
     ]},
     options:{ responsive:true, maintainAspectRatio:false,
       animation:{ duration:ANIM_DURATION, easing:ANIM_EASING },
-      scales:{ y:{min:0,max:100, grid:{color:gridColor}}, x:{grid:{display:false}} },
+      scales:{ y:{min:0,max:100, grid:{color:gridColor}, ticks:{color:textColor}}, x:{grid:{display:false}, ticks:{color:textColor}} },
       plugins:{ legend:{ position:'bottom', labels:{boxWidth:10, font:{size:9.5}, color:textColor} } } }
   });
 
