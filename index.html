@@ -29,7 +29,7 @@
     <div class="nav-title">Menu</div>
     <div id="nav"></div>
     <div class="sidebar-footer">
-      <button class="logout-btn" onclick="alert('Logout action')">
+      <button class="logout-btn" id="sidebarLogoutBtn">
         <span class="logout-icon"><i data-lucide="power"></i></span>
         <span>Logout</span>
       </button>
@@ -49,10 +49,10 @@
       </div>
       <div class="top-right">
         <button class="icon-btn menu-toggle" aria-label="Open menu"><i data-lucide="menu" class="topbar-icon"></i></button>
-        <div class="topbar-item topbar-label"><i data-lucide="calendar" class="topbar-icon"></i><span class="topbar-text">July 2026</span></div>
-        <div class="topbar-item topbar-label"><i data-lucide="clock" class="topbar-icon"></i><span class="topbar-text">10:42 AM</span></div>
+        <div class="topbar-item topbar-label"><i data-lucide="calendar" class="topbar-icon"></i><span class="topbar-text" id="topbarDate">—</span></div>
+        <div class="topbar-item topbar-label"><i data-lucide="clock" class="topbar-icon"></i><span class="topbar-text" id="topbarTime">—</span></div>
         <div class="topbar-item status"><span class="status-dot"></span>Online</div>
-        <button class="icon-btn" onclick="alert('Notification: Batch BT003 — High temperature detected!')"><i data-lucide="bell" class="topbar-icon"></i><span class="badge">1</span></button>
+        <button class="icon-btn" id="notifyBtn" aria-label="Notifications"><i data-lucide="bell" class="topbar-icon"></i><span class="badge">1</span></button>
         <button class="icon-btn"><i data-lucide="user" class="topbar-icon"></i></button>
       </div>
     </div>
@@ -150,6 +150,8 @@
 <div class="overlay" id="batchOverlay">
   <div class="modal" id="batchModalContent"></div>
 </div>
+
+<div class="toast-container" id="toastContainer" aria-live="polite" aria-atomic="true"></div>
 
 <script src="script.js"></script>
 <script>lucide.createIcons();</script>
