@@ -7,7 +7,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script src="https://unpkg.com/lucide@latest"></script>
 <link rel="stylesheet" href="styles.css">
 </head>
@@ -18,7 +18,12 @@
   <div class="sidebar">
     <div class="brand">
       <div class="brand-content">
-        <img src="logo.png" alt="Infineon logo" class="brand-logo">
+        <div class="brand-logo-slot">
+          <!-- LOGO CROPCORE: insert manually (farm logo)
+               Recommended dimensions: height 32px, max width 160px
+               Suggested format: SVG or transparent PNG
+               Expected file: assets/logo-cropcore.png -->
+        </div>
         <div class="brand-copy">
           <div class="name">CropCore</div>
           <div class="tag">Crop Storage Management</div>
@@ -44,6 +49,7 @@
         <p id="pageSub">Farm Sustainable Management System</p>
       </div>
       <div class="search-bar topbar-search">
+        <label for="overviewSearch" class="search-label">Search batches</label>
         <input id="overviewSearch" type="search" placeholder="Search by ID, product, temperature or humidity" autocomplete="off" oninput="updateSearchResults(this.value.trim().toLowerCase())" onsearch="updateSearchResults(this.value.trim().toLowerCase())">
         <div class="search-results" id="searchDropdown" aria-live="polite"></div>
       </div>
@@ -53,7 +59,7 @@
         <div class="topbar-item topbar-label"><i data-lucide="clock" class="topbar-icon"></i><span class="topbar-text" id="topbarTime">—</span></div>
         <div class="topbar-item status"><span class="status-dot"></span>Online</div>
         <button class="icon-btn" id="notifyBtn" aria-label="Notifications"><i data-lucide="bell" class="topbar-icon"></i><span class="badge">1</span></button>
-        <button class="icon-btn"><i data-lucide="user" class="topbar-icon"></i></button>
+        <button class="icon-btn" id="userBtn" aria-label="User profile"><i data-lucide="user" class="topbar-icon"></i></button>
       </div>
     </div>
 
@@ -73,19 +79,19 @@
             </div>
           </div>
           <div class="legend">
-            <span><span class="dot" style="background:var(--green)"></span>0–70% Optimal</span>
-            <span><span class="dot" style="background:var(--yellow)"></span>70–90% High</span>
-            <span><span class="dot" style="background:var(--red)"></span>&gt;90% Critical</span>
+            <span><span class="dot dot--success"></span>0–70% Optimal</span>
+            <span><span class="dot dot--secondary"></span>70–90% High</span>
+            <span><span class="dot dot--danger"></span>&gt;90% Critical</span>
           </div>
         </div>
 
         <div class="card chart-card">
-          <h3><i data-lucide="thermometer" class="section-icon"></i>Temperature Trend (°C) <span style="margin-left:auto;color:var(--muted2);font-size:10px;">Last 24 hours</span></h3>
+          <h3><i data-lucide="thermometer" class="section-icon"></i>Temperature Trend (°C) <span class="card-meta">Last 24 hours</span></h3>
           <div class="chart-wrap"><canvas id="tempChart"></canvas></div>
         </div>
 
         <div class="card chart-card">
-          <h3><i data-lucide="droplet" class="section-icon"></i>Humidity Trend (%) <span style="margin-left:auto;color:var(--muted2);font-size:10px;">Last 24 hours</span></h3>
+          <h3><i data-lucide="droplet" class="section-icon"></i>Humidity Trend (%) <span class="card-meta">Last 24 hours</span></h3>
           <div class="chart-wrap"><canvas id="humChart"></canvas></div>
         </div>
 
@@ -94,7 +100,7 @@
           <div class="alert-box">
             <div class="b">Batch BT003</div>
             <div class="s">High Temperature Detected</div>
-            <div class="kv"><span>Current Temperature</span><b style="color:var(--red)">21.0 °C</b></div>
+            <div class="kv"><span>Current Temperature</span><b class="text-danger">21.0 °C</b></div>
             <div class="kv"><span>Target Range</span><b>15 – 20 °C</b></div>
             <div class="kv"><span>Detected</span><b>31/07/2026 10:35 AM</b></div>
             <button class="btn" onclick="openAlertModal()">View Details</button>
@@ -105,9 +111,9 @@
       <!-- BOTTOM ROW -->
       <div class="bottom-row">
         <div class="card">
-          <h3 style="display:flex;justify-content:space-between;align-items:center;">
+          <h3 class="card-header-row">
             <span><i data-lucide="package" class="section-icon"></i>Stored Batches</span>
-            <span style="color:var(--yellow); cursor:pointer; text-transform:none; font-size:11.5px;" onclick="setPage('batches')">View All Batches</span>
+            <button type="button" class="btn-link" onclick="setPage('batches')">View All Batches</button>
           </h3>
           <div class="table-wrap">
           <table>
@@ -126,28 +132,28 @@
       </div>
     </div>
 
-    <div id="otherPage" style="display:none;"></div>
+    <div id="otherPage" class="is-hidden"></div>
   </div>
   <div class="sidebar-backdrop"></div>
 </div>
 
 <!-- MODALS -->
-<div class="overlay" id="alertOverlay">
+<div class="overlay" id="alertOverlay" role="dialog" aria-modal="true" aria-labelledby="alertModalTitle">
   <div class="modal">
-    <h2>Batch BT003 — Detail</h2>
+    <h2 id="alertModalTitle">Batch BT003 — Detail</h2>
     <p>High temperature detected in Bulk Dry Storage zone.</p>
     <div class="modal-row"><span>Product</span><b>Unripe Mango</b></div>
     <div class="modal-row"><span>Quantity</span><b>200 kg</b></div>
-    <div class="modal-row"><span>Current Temperature</span><b style="color:var(--red)">21.0 °C</b></div>
+    <div class="modal-row"><span>Current Temperature</span><b class="text-danger">21.0 °C</b></div>
     <div class="modal-row"><span>Target Range</span><b>15 – 20 °C</b></div>
     <div class="modal-row"><span>Humidity</span><b>58 %</b></div>
-    <div class="modal-row"><span>FIFO Status</span><b style="color:var(--red)">At Risk</b></div>
+    <div class="modal-row"><span>FIFO Status</span><b class="text-danger">At Risk</b></div>
     <div class="modal-row"><span>Recommended action</span><b>Move batch or adjust cooling</b></div>
     <button class="modal-close" onclick="closeModal('alertOverlay')">Close</button>
   </div>
 </div>
 
-<div class="overlay" id="batchOverlay">
+<div class="overlay" id="batchOverlay" role="dialog" aria-modal="true">
   <div class="modal" id="batchModalContent"></div>
 </div>
 

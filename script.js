@@ -93,6 +93,7 @@ const navItems = [
   {id:'overview', icon:'layout-dashboard', label:'Overview'},
   {id:'storage', icon:'archive', label:'Storage'},
   {id:'batches', icon:'package', label:'Batches'},
+  {id:'scenario', icon:'git-compare-arrows', label:'Scenario Analysis'},
   {id:'monitoring', icon:'monitor', label:'Monitoring'},
   {id:'analytics', icon:'bar-chart-3', label:'Analytics'},
   {id:'alerts', icon:'bell', label:'Alerts'},
@@ -122,9 +123,9 @@ function getCssVar(name){
 }
 
 function getGaugeColorForPct(pct){
-  if(pct <= 70) return getCssVar('--green');
-  if(pct <= 90) return getCssVar('--yellow');
-  return getCssVar('--red');
+  if(pct <= 70) return getCssVar('--success');
+  if(pct <= 90) return getCssVar('--secondary');
+  return getCssVar('--danger');
 }
 
 function hexToRgba(hex, alpha){
@@ -146,7 +147,7 @@ function cssColorToRgba(color, alpha){
   return color;
 }
 
-let gaugeChart, tempChart, humChart;
+let gaugeChart, tempChart, humChart, scenarioChart;
 
 function updateChartTheme(){
   if(!gaugeChart || !tempChart || !humChart) return;
@@ -178,6 +179,23 @@ function updateChartTheme(){
   humChart.data.datasets[0].backgroundColor = cssColorToRgba(primary, 0.18);
   humChart.data.datasets[1].borderColor = success;
   humChart.update('none');
+
+  updateScenarioChartTheme();
+}
+
+function updateScenarioChartTheme(){
+  if(!scenarioChart) return;
+  const textColor = getCssVar('--text');
+  const gridColor = getCssVar('--panel-border');
+  const secondary = getCssVar('--secondary');
+  const primary = getCssVar('--primary');
+
+  scenarioChart.options.scales.y.grid.color = gridColor;
+  scenarioChart.options.scales.x.ticks.color = textColor;
+  scenarioChart.options.scales.y.ticks.color = textColor;
+  scenarioChart.options.plugins.legend.labels.color = textColor;
+  scenarioChart.data.datasets[0].backgroundColor = [cssColorToRgba(secondary, 0.85), cssColorToRgba(primary, 0.85)];
+  scenarioChart.update('none');
 }
 
 function initTheme(){
@@ -257,6 +275,7 @@ function setPage(id){
     overview:['Crop Storage Dashboard','Farm Sustainable Management System'],
     storage:['Storage','Zones, capacity and environmental targets'],
     batches:['Batches','All stored batches and their status'],
+    scenario:['What-if Scenario Analysis','Simulate investment hypotheses and projected ROI'],
     monitoring:['Monitoring','Live sensor feed and thresholds'],
     analytics:['Analytics','Loss trends and performance over time'],
     alerts:['Alerts','Active and past alerts'],
@@ -266,12 +285,15 @@ function setPage(id){
   titleEl.textContent = labels[id][0];
   subEl.textContent = labels[id][1];
   if(id==='overview'){
-    overview.style.display='block'; other.style.display='none';
+    overview.classList.remove('is-hidden'); other.classList.add('is-hidden');
   } else if(id==='batches'){
-    overview.style.display='none'; other.style.display='block';
+    overview.classList.add('is-hidden'); other.classList.remove('is-hidden');
     renderBatchesPage();
+  } else if(id==='scenario'){
+    overview.classList.add('is-hidden'); other.classList.remove('is-hidden');
+    renderScenarioPage();
   } else if(id==='settings'){
-    overview.style.display='none'; other.style.display='block';
+    overview.classList.add('is-hidden'); other.classList.remove('is-hidden');
     renderSettingsPage();
   }
   currentPage = id;
@@ -281,6 +303,312 @@ function setPage(id){
 
 let activeQuery = '';
 let currentPage = 'overview';
+
+// ---------------- SCENARIO ANALYSIS ----------------
+const SCENARIO_CONSTANTS = {
+  COST_PER_M2: 150000,
+  COST_PER_SENSOR: 25000,
+  COST_COOLING: 2000000,
+  COST_SOLAR: 3500000,
+  TONNES_PER_M2: 1.5,
+  BASE_LOSS_PCT: 8,
+  SENSOR_LOSS_REDUCTION: 0.5,
+  MAX_EFFECTIVE_SENSORS: 10,
+  COOLING_RELATIVE_REDUCTION: 0.30,
+  PRICE_PER_TONNE: 250000,
+  ANNUAL_ELECTRICITY: 1500000,
+  SOLAR_SAVINGS_PCT: 0.80,
+  BASE_STORAGE_M2: STORAGE_USED_M2,
+};
+
+const SCENARIO_PRESETS = {
+  small: { storageM2: 50, sensors: 10, cooling: false, solar: false },
+  full: { storageM2: 150, sensors: 30, cooling: true, solar: true },
+  solar: { storageM2: 0, sensors: 0, cooling: false, solar: true },
+};
+
+const scenarioState = { ...SCENARIO_PRESETS.small };
+
+function formatFcfa(amount){
+  return `${new Intl.NumberFormat('en-US').format(Math.round(amount))} FCFA`;
+}
+
+function formatTonnes(tonnes){
+  return `${tonnes.toFixed(1)} t`;
+}
+
+function computeScenario(inputs){
+  const { storageM2, sensors, cooling, solar } = inputs;
+
+  const investmentCost =
+    storageM2 * SCENARIO_CONSTANTS.COST_PER_M2 +
+    sensors * SCENARIO_CONSTANTS.COST_PER_SENSOR +
+    (cooling ? SCENARIO_CONSTANTS.COST_COOLING : 0) +
+    (solar ? SCENARIO_CONSTANTS.COST_SOLAR : 0);
+
+  const additionalCapacity = storageM2 * SCENARIO_CONSTANTS.TONNES_PER_M2;
+
+  let lossRate = SCENARIO_CONSTANTS.BASE_LOSS_PCT;
+  const effectiveSensors = Math.min(sensors, SCENARIO_CONSTANTS.MAX_EFFECTIVE_SENSORS);
+  lossRate -= effectiveSensors * SCENARIO_CONSTANTS.SENSOR_LOSS_REDUCTION;
+  lossRate = Math.max(0, lossRate);
+  if(cooling) lossRate *= (1 - SCENARIO_CONSTANTS.COOLING_RELATIVE_REDUCTION);
+
+  const lossReduction = SCENARIO_CONSTANTS.BASE_LOSS_PCT - lossRate;
+
+  const totalStorageM2 = SCENARIO_CONSTANTS.BASE_STORAGE_M2 + storageM2;
+  const totalTonnes = totalStorageM2 * SCENARIO_CONSTANTS.TONNES_PER_M2;
+  const avoidedLossValue = totalTonnes * SCENARIO_CONSTANTS.PRICE_PER_TONNE * (lossReduction / 100);
+
+  const energySavings = solar
+    ? SCENARIO_CONSTANTS.ANNUAL_ELECTRICITY * SCENARIO_CONSTANTS.SOLAR_SAVINGS_PCT
+    : 0;
+
+  const annualBenefit = avoidedLossValue + energySavings;
+  const paybackYears = annualBenefit > 0 ? investmentCost / annualBenefit : null;
+
+  return {
+    investmentCost,
+    additionalCapacity,
+    lossReduction,
+    annualBenefit,
+    paybackYears,
+    avoidedLossValue,
+    energySavings,
+  };
+}
+
+function destroyScenarioChart(){
+  if(scenarioChart){
+    scenarioChart.destroy();
+    scenarioChart = null;
+  }
+}
+
+function initScenarioChart(){
+  destroyScenarioChart();
+  const canvas = document.getElementById('scenarioChart');
+  if(!canvas) return;
+
+  const textColor = getCssVar('--text');
+  const gridColor = getCssVar('--panel-border');
+  const secondary = getCssVar('--secondary');
+  const primary = getCssVar('--primary');
+  const results = computeScenario(scenarioState);
+
+  scenarioChart = new Chart(canvas, {
+    type:'bar',
+    data:{
+      labels:['Investment cost', 'Annual benefit'],
+      datasets:[{
+        label:'FCFA',
+        data:[results.investmentCost, results.annualBenefit],
+        backgroundColor:[cssColorToRgba(secondary, 0.85), cssColorToRgba(primary, 0.85)],
+        borderRadius:8,
+        borderWidth:0,
+      }],
+    },
+    options:{
+      responsive:true,
+      maintainAspectRatio:false,
+      animation:{ duration:400 },
+      scales:{
+        y:{
+          beginAtZero:true,
+          grid:{ color:gridColor },
+          ticks:{
+            color:textColor,
+            callback: value => new Intl.NumberFormat('en-US', { notation:'compact', maximumFractionDigits:1 }).format(value),
+          },
+        },
+        x:{
+          grid:{ display:false },
+          ticks:{ color:textColor },
+        },
+      },
+      plugins:{
+        legend:{ display:false },
+        tooltip:{
+          callbacks:{
+            label: ctx => formatFcfa(ctx.raw),
+          },
+        },
+      },
+    },
+  });
+}
+
+function updateScenarioResults(){
+  const results = computeScenario(scenarioState);
+
+  const storageVal = document.getElementById('scenarioStorageVal');
+  const sensorsVal = document.getElementById('scenarioSensorsVal');
+  if(storageVal) storageVal.textContent = `${scenarioState.storageM2} m²`;
+  if(sensorsVal) sensorsVal.textContent = String(scenarioState.sensors);
+
+  const setText = (id, text) => {
+    const el = document.getElementById(id);
+    if(el) el.textContent = text;
+  };
+
+  setText('resultInvestment', formatFcfa(results.investmentCost));
+  setText('resultCapacity', formatTonnes(results.additionalCapacity));
+  setText('resultLossReduction', `${results.lossReduction.toFixed(1)}%`);
+  setText('resultAnnualBenefit', formatFcfa(results.annualBenefit));
+  setText('resultPayback', results.paybackYears !== null ? `${results.paybackYears.toFixed(1)} years` : '—');
+
+  if(scenarioChart){
+    scenarioChart.data.datasets[0].data = [results.investmentCost, results.annualBenefit];
+    scenarioChart.update('none');
+    updateScenarioChartTheme();
+  }
+}
+
+function applyScenarioInputs(){
+  const storageEl = document.getElementById('scenarioStorage');
+  const sensorsEl = document.getElementById('scenarioSensors');
+  const coolingEl = document.getElementById('scenarioCooling');
+  const solarEl = document.getElementById('scenarioSolar');
+
+  scenarioState.storageM2 = parseInt(storageEl?.value || '0', 10);
+  scenarioState.sensors = parseInt(sensorsEl?.value || '0', 10);
+  scenarioState.cooling = !!coolingEl?.checked;
+  scenarioState.solar = !!solarEl?.checked;
+
+  document.querySelectorAll('.scenario-preset-btn').forEach(btn => btn.classList.remove('active'));
+  updateScenarioResults();
+}
+
+function applyScenarioPreset(presetKey){
+  const preset = SCENARIO_PRESETS[presetKey];
+  if(!preset) return;
+
+  Object.assign(scenarioState, preset);
+
+  const storageEl = document.getElementById('scenarioStorage');
+  const sensorsEl = document.getElementById('scenarioSensors');
+  const coolingEl = document.getElementById('scenarioCooling');
+  const solarEl = document.getElementById('scenarioSolar');
+
+  if(storageEl) storageEl.value = preset.storageM2;
+  if(sensorsEl) sensorsEl.value = preset.sensors;
+  if(coolingEl) coolingEl.checked = preset.cooling;
+  if(solarEl) solarEl.checked = preset.solar;
+
+  document.querySelectorAll('.scenario-preset-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.preset === presetKey);
+  });
+
+  updateScenarioResults();
+}
+
+function exportScenarioSummary(){
+  const results = computeScenario(scenarioState);
+  const payback = results.paybackYears !== null ? `${results.paybackYears.toFixed(1)} years` : 'N/A';
+  showToast(
+    `Summary — Investment: ${formatFcfa(results.investmentCost)} · Annual benefit: ${formatFcfa(results.annualBenefit)} · Payback: ${payback}`,
+    4500
+  );
+}
+
+function renderScenarioPage(){
+  destroyScenarioChart();
+  const other = document.getElementById('otherPage');
+  other.innerHTML = `
+    <div class="scenario-presets">
+      <button type="button" class="scenario-preset-btn active" data-preset="small">Small expansion</button>
+      <button type="button" class="scenario-preset-btn" data-preset="full">Full upgrade</button>
+      <button type="button" class="scenario-preset-btn" data-preset="solar">Solar power only</button>
+    </div>
+    <div class="scenario-grid">
+      <div class="card scenario-card">
+        <div class="section-title"><i data-lucide="sliders-horizontal" class="section-icon"></i>Hypothesis</div>
+        <div class="scenario-control">
+          <div class="scenario-control-head">
+            <label for="scenarioStorage">Additional storage capacity</label>
+            <span class="scenario-value" id="scenarioStorageVal">${scenarioState.storageM2} m²</span>
+          </div>
+          <input type="range" id="scenarioStorage" class="scenario-slider" min="0" max="200" step="10" value="${scenarioState.storageM2}">
+        </div>
+        <div class="scenario-control">
+          <div class="scenario-control-head">
+            <label for="scenarioSensors">Additional sensors</label>
+            <span class="scenario-value" id="scenarioSensorsVal">${scenarioState.sensors}</span>
+          </div>
+          <input type="range" id="scenarioSensors" class="scenario-slider" min="0" max="50" step="1" value="${scenarioState.sensors}">
+        </div>
+        <div class="setting-row">
+          <div class="setting-label">
+            <span>Cooling upgrade (refrigeration)</span>
+            <span class="setting-hint">Reduces post-harvest losses by 30% (relative).</span>
+          </div>
+          <label class="toggle-switch">
+            <input type="checkbox" id="scenarioCooling" ${scenarioState.cooling ? 'checked' : ''}>
+            <span class="switch-slider"></span>
+          </label>
+        </div>
+        <div class="setting-row">
+          <div class="setting-label">
+            <span>Solar power installation</span>
+            <span class="setting-hint">Saves ~80% of the annual electricity bill.</span>
+          </div>
+          <label class="toggle-switch">
+            <input type="checkbox" id="scenarioSolar" ${scenarioState.solar ? 'checked' : ''}>
+            <span class="switch-slider"></span>
+          </label>
+        </div>
+      </div>
+      <div class="card scenario-card">
+        <div class="section-title"><i data-lucide="trending-up" class="section-icon"></i>Results</div>
+        <div class="scenario-result-row">
+          <span>Investment cost</span>
+          <b id="resultInvestment">—</b>
+        </div>
+        <div class="scenario-result-row">
+          <span>Additional capacity</span>
+          <b id="resultCapacity">—</b>
+        </div>
+        <div class="scenario-result-row">
+          <span>Estimated loss reduction</span>
+          <b id="resultLossReduction">—</b>
+        </div>
+        <div class="scenario-result-row">
+          <span>Annual benefit</span>
+          <b id="resultAnnualBenefit" class="scenario-highlight">—</b>
+        </div>
+        <div class="scenario-result-row">
+          <span>Payback period</span>
+          <b id="resultPayback">—</b>
+        </div>
+        <div class="scenario-chart-wrap">
+          <canvas id="scenarioChart"></canvas>
+        </div>
+        <button type="button" class="btn-secondary scenario-export-btn" id="scenarioExportBtn">
+          <i data-lucide="download" class="section-icon"></i>Export summary
+        </button>
+      </div>
+    </div>
+  `;
+
+  document.getElementById('scenarioStorage')?.addEventListener('input', applyScenarioInputs);
+  document.getElementById('scenarioSensors')?.addEventListener('input', applyScenarioInputs);
+  document.getElementById('scenarioCooling')?.addEventListener('change', () => {
+    document.querySelectorAll('.scenario-preset-btn').forEach(btn => btn.classList.remove('active'));
+    applyScenarioInputs();
+  });
+  document.getElementById('scenarioSolar')?.addEventListener('change', () => {
+    document.querySelectorAll('.scenario-preset-btn').forEach(btn => btn.classList.remove('active'));
+    applyScenarioInputs();
+  });
+  document.querySelectorAll('.scenario-preset-btn').forEach(btn => {
+    btn.addEventListener('click', () => applyScenarioPreset(btn.dataset.preset));
+  });
+  document.getElementById('scenarioExportBtn')?.addEventListener('click', exportScenarioSummary);
+
+  refreshLucideIcons();
+  initScenarioChart();
+  updateScenarioResults();
+}
 
 function renderSettingsPage(){
   const other = document.getElementById('otherPage');
@@ -423,8 +751,8 @@ function renderBatchesPage(){
   }
   other.innerHTML = `
     <div class="card">
-      <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap; margin-bottom:14px;">
-        <h3 style="margin:0;"><i data-lucide="package" class="section-icon"></i> All Stored Batches (${filtered.length})</h3>
+      <div class="card-header">
+        <h3><i data-lucide="package" class="section-icon"></i> All Stored Batches (${filtered.length})</h3>
       </div>
       <table>
         <thead><tr><th>Batch ID</th><th>Product</th><th>Quantity</th><th>Temperature</th><th>Humidity</th><th>FIFO Status</th><th>Last Updated</th></tr></thead>
@@ -493,7 +821,7 @@ function updateSearchResults(query){
   activeQuery = query;
   overviewSearch.value = query;
   renderOverviewBatchRows(getOverviewBatches(query));
-  if(document.getElementById('otherPage').style.display !== 'none'){
+  if(document.getElementById('otherPage') && !document.getElementById('otherPage').classList.contains('is-hidden')){
     renderBatchesPage();
   }
   renderSearchDropdown(query);
@@ -507,8 +835,8 @@ overviewSearch?.addEventListener('input', e=>{
 });
 
 function toggleSearchVisibility(pageId){
-  const shouldHide = pageId !== 'overview' && pageId !== 'batches';
-  document.querySelector('.topbar-search').style.display = shouldHide ? 'none' : 'block';
+  const shouldHide = pageId !== 'overview' && pageId !== 'batches' && pageId !== 'scenario';
+  document.querySelector('.topbar-search')?.classList.toggle('is-hidden', shouldHide);
   closeSearchDropdown();
 }
 
@@ -536,10 +864,10 @@ sensors.forEach(s=>{
       <div class="sensor-ic" style="background:${s.bg}"><i data-lucide="${s.icon}"></i></div>
       <div>
         <div>${s.name}</div>
-        <div style="font-size:10.5px;color:${s.ok?'var(--success)':'var(--danger)'}"><span class="dot" style="background:${s.ok?'var(--success)':'var(--danger)'}"></span>${s.status}</div>
+        <div class="sensor-status ${s.ok ? 'sensor-status--ok' : 'sensor-status--bad'}"><span class="dot ${s.ok ? 'dot--success' : 'dot--danger'}"></span>${s.status}</div>
       </div>
     </div>
-    <div style="color:var(--muted);font-size:12px;">${s.value}</div>`;
+    <div class="sensor-value">${s.value}</div>`;
   sensorList.appendChild(d);
 });
 refreshLucideIcons();
@@ -549,16 +877,19 @@ function openAlertModal(){ document.getElementById('alertOverlay').classList.add
 function closeModal(id){
   document.getElementById(id).classList.remove('show');
 }
+function closeAllModals(){
+  document.querySelectorAll('.overlay.show').forEach(o => o.classList.remove('show'));
+}
 function openBatchModal(id){
   const b = batches.find(x=>x.id===id);
   const el = document.getElementById('batchModalContent');
   el.innerHTML = `
-    <h2><span class="row-icon"><i data-lucide="${b.icon}"></i></span>${b.id} — ${b.product}</h2>
-    <p>Détail du batch en stockage</p>
+    <h2 id="batchModalTitle"><span class="row-icon"><i data-lucide="${b.icon}"></i></span>${b.id} — ${b.product}</h2>
+    <p>Stored batch details</p>
     <div class="modal-row"><span>Quantity</span><b>${b.qty}</b></div>
-    <div class="modal-row"><span>Temperature</span><b style="color:${b.ok?'var(--text)':'var(--red)'}">${b.temp}</b></div>
+    <div class="modal-row"><span>Temperature</span><b class="${b.ok ? '' : 'text-danger'}">${b.temp}</b></div>
     <div class="modal-row"><span>Humidity</span><b>${b.hum}</b></div>
-    <div class="modal-row"><span>FIFO Status</span><b style="color:${b.ok?'var(--green)':'var(--red)'}">${b.fifo}</b></div>
+    <div class="modal-row"><span>FIFO Status</span><b class="${b.ok ? 'text-success' : 'text-danger'}">${b.fifo}</b></div>
     <div class="modal-row"><span>Capacity occupied</span><b>${b.capacity}</b></div>
     <div class="modal-row"><span>Last Updated</span><b>${b.updated}</b></div>
     <div class="modal-row"><span>Note</span><b>${b.reason}</b></div>
@@ -568,6 +899,9 @@ function openBatchModal(id){
 }
 document.querySelectorAll('.overlay').forEach(o=>{
   o.addEventListener('click', e=>{ if(e.target===o) o.classList.remove('show'); });
+});
+document.addEventListener('keydown', e => {
+  if(e.key === 'Escape') closeAllModals();
 });
 
 const sidebar = document.querySelector('.sidebar');
