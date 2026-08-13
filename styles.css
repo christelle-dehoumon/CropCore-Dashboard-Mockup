@@ -97,6 +97,8 @@
   .main{ flex:1; padding:22px 26px; overflow-x:hidden; min-height:100vh; display:flex; flex-direction:column; background:var(--bg); }
   #overviewPage{ display:flex; flex-direction:column; flex:1; min-height:0; }
   #otherPage{ flex:1; min-height:0; overflow-y:auto; }
+  #overviewPage.is-hidden,
+  #otherPage.is-hidden{ display:none; }
   .topbar{ display:flex; justify-content:space-between; align-items:center; margin-bottom:18px; flex-wrap:wrap; gap:10px;}
   .topbar h1{ margin:0; font-size:22px; color:var(--text); }
   .topbar p{ margin:2px 0 0 0; color:var(--muted); font-size:12.5px; }

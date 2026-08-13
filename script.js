@@ -299,6 +299,7 @@ function setPage(id){
   currentPage = id;
   toggleSearchVisibility(id);
   closeSidebar();
+  window.scrollTo(0, 0);
 }
 
 let activeQuery = '';
