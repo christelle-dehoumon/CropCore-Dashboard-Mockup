@@ -192,13 +192,18 @@ function updateScenarioChartTheme(){
   const textColor = getCssVar('--text');
   const gridColor = getCssVar('--panel-border');
   const secondary = getCssVar('--secondary');
-  const primary = getCssVar('--primary');
+  const success = getCssVar('--success');
 
   scenarioChart.options.scales.y.grid.color = gridColor;
   scenarioChart.options.scales.x.ticks.color = textColor;
   scenarioChart.options.scales.y.ticks.color = textColor;
   scenarioChart.options.plugins.legend.labels.color = textColor;
-  scenarioChart.data.datasets[0].backgroundColor = [cssColorToRgba(secondary, 0.85), cssColorToRgba(primary, 0.85)];
+  if(scenarioChart.data.datasets[0]){
+    scenarioChart.data.datasets[0].backgroundColor = cssColorToRgba(secondary, 0.85);
+  }
+  if(scenarioChart.data.datasets[1]){
+    scenarioChart.data.datasets[1].backgroundColor = cssColorToRgba(success, 0.85);
+  }
   scenarioChart.update('none');
 }
 
@@ -324,6 +329,14 @@ const SCENARIO_CONSTANTS = {
   ANNUAL_ELECTRICITY: 1500000,
   SOLAR_SAVINGS_PCT: 0.80,
   BASE_STORAGE_M2: STORAGE_USED_M2,
+  // Prototype assumptions; replace with validated operational data.
+  PROJECTION_YEARS: 5,
+  UNMET_STORAGE_DEMAND_TONNES: 20,
+  CONTRIBUTION_MARGIN_PER_TONNE: 50000,
+  ANNUAL_STORAGE_MAINTENANCE_PER_M2: 3600,
+  SENSOR_MAINTENANCE_RATE: 0.10,
+  ANNUAL_COOLING_OPERATING_COST: 600000,
+  ANNUAL_SOLAR_MAINTENANCE_RATE: 0.02,
 };
 
 const SCENARIO_PRESETS = {
@@ -353,6 +366,14 @@ function computeScenario(inputs){
 
   const additionalCapacity = storageM2 * SCENARIO_CONSTANTS.TONNES_PER_M2;
 
+  const usedAdditionalCapacity = Math.min(
+    additionalCapacity,
+    SCENARIO_CONSTANTS.UNMET_STORAGE_DEMAND_TONNES
+  );
+
+  const baseAnnualThroughput = SCENARIO_CONSTANTS.BASE_STORAGE_M2 * SCENARIO_CONSTANTS.TONNES_PER_M2;
+  const annualThroughput = baseAnnualThroughput + usedAdditionalCapacity;
+
   let lossRate = SCENARIO_CONSTANTS.BASE_LOSS_PCT;
   const effectiveSensors = Math.min(sensors, SCENARIO_CONSTANTS.MAX_EFFECTIVE_SENSORS);
   lossRate -= effectiveSensors * SCENARIO_CONSTANTS.SENSOR_LOSS_REDUCTION;
@@ -361,16 +382,68 @@ function computeScenario(inputs){
 
   const lossReduction = SCENARIO_CONSTANTS.BASE_LOSS_PCT - lossRate;
 
-  const totalStorageM2 = SCENARIO_CONSTANTS.BASE_STORAGE_M2 + storageM2;
-  const totalTonnes = totalStorageM2 * SCENARIO_CONSTANTS.TONNES_PER_M2;
-  const avoidedLossValue = totalTonnes * SCENARIO_CONSTANTS.PRICE_PER_TONNE * (lossReduction / 100);
+  const avoidedLossValue = annualThroughput * SCENARIO_CONSTANTS.PRICE_PER_TONNE * (lossReduction / 100);
+
+  const capacityBenefit = usedAdditionalCapacity * SCENARIO_CONSTANTS.CONTRIBUTION_MARGIN_PER_TONNE;
 
   const energySavings = solar
     ? SCENARIO_CONSTANTS.ANNUAL_ELECTRICITY * SCENARIO_CONSTANTS.SOLAR_SAVINGS_PCT
     : 0;
 
-  const annualBenefit = avoidedLossValue + energySavings;
-  const paybackYears = annualBenefit > 0 ? investmentCost / annualBenefit : null;
+  const annualGrossBenefit = avoidedLossValue + capacityBenefit + energySavings;
+  const annualBenefit = annualGrossBenefit;
+
+  const storageMaintenance = storageM2 * SCENARIO_CONSTANTS.ANNUAL_STORAGE_MAINTENANCE_PER_M2;
+  const sensorMaintenance = sensors * SCENARIO_CONSTANTS.COST_PER_SENSOR * SCENARIO_CONSTANTS.SENSOR_MAINTENANCE_RATE;
+  const coolingOperatingCost = cooling ? SCENARIO_CONSTANTS.ANNUAL_COOLING_OPERATING_COST : 0;
+  const solarMaintenance = solar ? SCENARIO_CONSTANTS.COST_SOLAR * SCENARIO_CONSTANTS.ANNUAL_SOLAR_MAINTENANCE_RATE : 0;
+
+  const annualOperatingCost =
+    storageMaintenance +
+    sensorMaintenance +
+    coolingOperatingCost +
+    solarMaintenance;
+
+  const annualNetBenefit = annualGrossBenefit - annualOperatingCost;
+
+  let breakEvenMonths;
+  if(investmentCost > 0 && annualNetBenefit > 0){
+    breakEvenMonths = Math.ceil(investmentCost / (annualNetBenefit / 12));
+  } else if(investmentCost === 0 && annualNetBenefit > 0){
+    breakEvenMonths = 0;
+  } else {
+    breakEvenMonths = null;
+  }
+
+  const paybackYears = breakEvenMonths !== null ? breakEvenMonths / 12 : null;
+
+  const projectionMonths = SCENARIO_CONSTANTS.PROJECTION_YEARS * 12;
+
+  const fiveYearCumulativeCost =
+    investmentCost +
+    annualOperatingCost * SCENARIO_CONSTANTS.PROJECTION_YEARS;
+
+  const fiveYearCumulativeBenefit =
+    annualGrossBenefit * SCENARIO_CONSTANTS.PROJECTION_YEARS;
+
+  const fiveYearNetGain = fiveYearCumulativeBenefit - fiveYearCumulativeCost;
+
+  const yearlyProjection = [];
+  for(let year = 1; year <= SCENARIO_CONSTANTS.PROJECTION_YEARS; year++){
+    const cumulativeCost = investmentCost + annualOperatingCost * year;
+    const cumulativeBenefit = annualGrossBenefit * year;
+    yearlyProjection.push({
+      year,
+      cumulativeCost,
+      cumulativeBenefit,
+      cumulativeNet: cumulativeBenefit - cumulativeCost,
+    });
+  }
+
+  const profitableWithinHorizon =
+    breakEvenMonths !== null &&
+    breakEvenMonths <= projectionMonths &&
+    fiveYearNetGain >= 0;
 
   return {
     investmentCost,
@@ -380,6 +453,24 @@ function computeScenario(inputs){
     paybackYears,
     avoidedLossValue,
     energySavings,
+    usedAdditionalCapacity,
+    baseAnnualThroughput,
+    annualThroughput,
+    capacityBenefit,
+    annualGrossBenefit,
+    storageMaintenance,
+    sensorMaintenance,
+    coolingOperatingCost,
+    solarMaintenance,
+    annualOperatingCost,
+    annualNetBenefit,
+    breakEvenMonths,
+    projectionMonths,
+    fiveYearCumulativeCost,
+    fiveYearCumulativeBenefit,
+    fiveYearNetGain,
+    yearlyProjection,
+    profitableWithinHorizon,
   };
 }
 
@@ -398,20 +489,29 @@ function initScenarioChart(){
   const textColor = getCssVar('--text');
   const gridColor = getCssVar('--panel-border');
   const secondary = getCssVar('--secondary');
-  const primary = getCssVar('--primary');
+  const success = getCssVar('--success');
   const results = computeScenario(scenarioState);
 
   scenarioChart = new Chart(canvas, {
     type:'bar',
     data:{
-      labels:['Investment cost', 'Annual benefit'],
-      datasets:[{
-        label:'FCFA',
-        data:[results.investmentCost, results.annualBenefit],
-        backgroundColor:[cssColorToRgba(secondary, 0.85), cssColorToRgba(primary, 0.85)],
-        borderRadius:8,
-        borderWidth:0,
-      }],
+      labels: results.yearlyProjection.map(item => `Year ${item.year}`),
+      datasets:[
+        {
+          label:'Cumulative cost',
+          data: results.yearlyProjection.map(item => item.cumulativeCost),
+          backgroundColor: cssColorToRgba(secondary, 0.85),
+          borderRadius:6,
+          borderWidth:0,
+        },
+        {
+          label:'Cumulative benefit',
+          data: results.yearlyProjection.map(item => item.cumulativeBenefit),
+          backgroundColor: cssColorToRgba(success, 0.85),
+          borderRadius:6,
+          borderWidth:0,
+        },
+      ],
     },
     options:{
       responsive:true,
@@ -432,7 +532,11 @@ function initScenarioChart(){
         },
       },
       plugins:{
-        legend:{ display:false },
+        legend:{
+          display:true,
+          position:'bottom',
+          labels:{ color:textColor, boxWidth:12 },
+        },
         tooltip:{
           callbacks:{
             label: ctx => formatFcfa(ctx.raw),
@@ -456,14 +560,70 @@ function updateScenarioResults(){
     if(el) el.textContent = text;
   };
 
+  const setResultClass = (id, addClass, removeClass) => {
+    const el = document.getElementById(id);
+    if(!el) return;
+    if(removeClass) el.classList.remove(removeClass);
+    if(addClass) el.classList.add(addClass);
+  };
+
+  let breakEvenText;
+  if(results.breakEvenMonths === null){
+    breakEvenText = 'No break-even';
+  } else if(results.breakEvenMonths === 0){
+    breakEvenText = 'Immediate';
+  } else {
+    breakEvenText = `${results.breakEvenMonths} months (${(results.breakEvenMonths / 12).toFixed(1)} years)`;
+  }
+
+  let decisionText;
+  if(results.annualNetBenefit <= 0){
+    decisionText = 'Not financially viable';
+  } else if(results.profitableWithinHorizon){
+    decisionText = 'Profitable within 5 years';
+  } else if(results.breakEvenMonths !== null){
+    decisionText = 'Break-even after 5 years';
+  } else {
+    decisionText = 'No break-even';
+  }
+
   setText('resultInvestment', formatFcfa(results.investmentCost));
   setText('resultCapacity', formatTonnes(results.additionalCapacity));
+  setText('resultUsedCapacity', formatTonnes(results.usedAdditionalCapacity));
   setText('resultLossReduction', `${results.lossReduction.toFixed(1)}%`);
-  setText('resultAnnualBenefit', formatFcfa(results.annualBenefit));
-  setText('resultPayback', results.paybackYears !== null ? `${results.paybackYears.toFixed(1)} years` : '—');
+  setText('resultOperatingCost', formatFcfa(results.annualOperatingCost));
+  setText('resultAnnualBenefit', formatFcfa(results.annualGrossBenefit));
+  setText('resultAnnualNetBenefit', formatFcfa(results.annualNetBenefit));
+  setText('resultPayback', breakEvenText);
+  setText('resultFiveYearNet', formatFcfa(results.fiveYearNetGain));
+  setText('resultDecision', decisionText);
+
+  if(results.annualNetBenefit > 0){
+    setResultClass('resultAnnualNetBenefit', 'scenario-highlight', 'text-danger');
+  } else {
+    setResultClass('resultAnnualNetBenefit', 'text-danger', 'scenario-highlight');
+  }
+
+  if(results.fiveYearNetGain >= 0){
+    setResultClass('resultFiveYearNet', 'scenario-highlight', 'text-danger');
+  } else {
+    setResultClass('resultFiveYearNet', 'text-danger', 'scenario-highlight');
+  }
+
+  const decisionEl = document.getElementById('resultDecision');
+  if(decisionEl){
+    decisionEl.classList.remove('scenario-highlight', 'text-danger');
+    if(results.profitableWithinHorizon){
+      decisionEl.classList.add('scenario-highlight');
+    } else if(results.annualNetBenefit <= 0 || results.breakEvenMonths === null){
+      decisionEl.classList.add('text-danger');
+    }
+  }
 
   if(scenarioChart){
-    scenarioChart.data.datasets[0].data = [results.investmentCost, results.annualBenefit];
+    scenarioChart.data.labels = results.yearlyProjection.map(item => `Year ${item.year}`);
+    scenarioChart.data.datasets[0].data = results.yearlyProjection.map(item => item.cumulativeCost);
+    scenarioChart.data.datasets[1].data = results.yearlyProjection.map(item => item.cumulativeBenefit);
     scenarioChart.update('none');
     updateScenarioChartTheme();
   }
@@ -509,10 +669,30 @@ function applyScenarioPreset(presetKey){
 
 function exportScenarioSummary(){
   const results = computeScenario(scenarioState);
-  const payback = results.paybackYears !== null ? `${results.paybackYears.toFixed(1)} years` : 'N/A';
+
+  let breakEvenText;
+  if(results.breakEvenMonths === null){
+    breakEvenText = 'No break-even';
+  } else if(results.breakEvenMonths === 0){
+    breakEvenText = 'Immediate';
+  } else {
+    breakEvenText = `${results.breakEvenMonths} months (${(results.breakEvenMonths / 12).toFixed(1)} years)`;
+  }
+
+  let decisionText;
+  if(results.annualNetBenefit <= 0){
+    decisionText = 'Not financially viable';
+  } else if(results.profitableWithinHorizon){
+    decisionText = 'Profitable within 5 years';
+  } else if(results.breakEvenMonths !== null){
+    decisionText = 'Break-even after 5 years';
+  } else {
+    decisionText = 'No break-even';
+  }
+
   showToast(
-    `Summary — Investment: ${formatFcfa(results.investmentCost)} · Annual benefit: ${formatFcfa(results.annualBenefit)} · Payback: ${payback}`,
-    4500
+    `Summary — Investment: ${formatFcfa(results.investmentCost)} · Operating cost: ${formatFcfa(results.annualOperatingCost)} · Net benefit: ${formatFcfa(results.annualNetBenefit)} · Break-even: ${breakEvenText} · 5-year net: ${formatFcfa(results.fiveYearNetGain)} · Outlook: ${decisionText}`,
+    5500
   );
 }
 
@@ -566,7 +746,7 @@ function renderScenarioPage(){
       <div class="card scenario-card">
         <div class="section-title"><i data-lucide="trending-up" class="section-icon"></i>Results</div>
         <div class="scenario-result-row">
-          <span>Investment cost</span>
+          <span>Initial investment</span>
           <b id="resultInvestment">—</b>
         </div>
         <div class="scenario-result-row">
@@ -574,17 +754,40 @@ function renderScenarioPage(){
           <b id="resultCapacity">—</b>
         </div>
         <div class="scenario-result-row">
+          <span>Expected capacity used</span>
+          <b id="resultUsedCapacity">—</b>
+        </div>
+        <div class="scenario-result-row">
           <span>Estimated loss reduction</span>
           <b id="resultLossReduction">—</b>
         </div>
         <div class="scenario-result-row">
-          <span>Annual benefit</span>
-          <b id="resultAnnualBenefit" class="scenario-highlight">—</b>
+          <span>Annual operating cost</span>
+          <b id="resultOperatingCost">—</b>
         </div>
         <div class="scenario-result-row">
-          <span>Payback period</span>
+          <span>Annual gross benefit</span>
+          <b id="resultAnnualBenefit">—</b>
+        </div>
+        <div class="scenario-result-row">
+          <span>Annual net benefit</span>
+          <b id="resultAnnualNetBenefit">—</b>
+        </div>
+        <div class="scenario-result-row">
+          <span>Break-even point</span>
           <b id="resultPayback">—</b>
         </div>
+        <div class="scenario-result-row">
+          <span>Net gain after 5 years</span>
+          <b id="resultFiveYearNet">—</b>
+        </div>
+        <div class="scenario-result-row">
+          <span>Financial outlook</span>
+          <b id="resultDecision">—</b>
+        </div>
+        <p class="setting-hint">
+          Financial and operational values are prototype assumptions and require validation.
+        </p>
         <div class="scenario-chart-wrap">
           <canvas id="scenarioChart"></canvas>
         </div>
