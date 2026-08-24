@@ -198,6 +198,15 @@ function updateScenarioChartTheme(){
   scenarioChart.options.scales.x.ticks.color = textColor;
   scenarioChart.options.scales.y.ticks.color = textColor;
   scenarioChart.options.plugins.legend.labels.color = textColor;
+
+if(scenarioChart.options.scales.x.title){
+  scenarioChart.options.scales.x.title.color = textColor;
+}
+
+if(scenarioChart.options.scales.y.title){
+  scenarioChart.options.scales.y.title.color = textColor;
+}
+
   if(scenarioChart.data.datasets[0]){
     scenarioChart.data.datasets[0].backgroundColor = cssColorToRgba(secondary, 0.85);
   }
@@ -518,19 +527,46 @@ function initScenarioChart(){
       maintainAspectRatio:false,
       animation:{ duration:400 },
       scales:{
-        y:{
-          beginAtZero:true,
-          grid:{ color:gridColor },
-          ticks:{
-            color:textColor,
-            callback: value => new Intl.NumberFormat('en-US', { notation:'compact', maximumFractionDigits:1 }).format(value),
-          },
-        },
-        x:{
-          grid:{ display:false },
-          ticks:{ color:textColor },
-        },
+  y:{
+    beginAtZero:true,
+    grid:{ color:gridColor },
+    ticks:{
+      color:textColor,
+      callback: value => new Intl.NumberFormat('en-US', {
+        notation:'compact',
+        maximumFractionDigits:1
+      }).format(value),
+    },
+    title:{
+      display:true,
+      text:'Cumulative amount (FCFA)',
+      color:textColor,
+      font:{
+        size:12,
+        weight:'600'
       },
+      padding:{
+        bottom:8
+      }
+    },
+  },
+  x:{
+    grid:{ display:false },
+    ticks:{ color:textColor },
+    title:{
+      display:true,
+      text:'Projection year',
+      color:textColor,
+      font:{
+        size:12,
+        weight:'600'
+      },
+      padding:{
+        top:8
+      }
+    },
+  },
+},
       plugins:{
         legend:{
           display:true,
@@ -732,7 +768,7 @@ function renderScenarioPage(){
             <span class="switch-slider"></span>
           </label>
         </div>
-        <div class="setting-row">
+                <div class="setting-row">
           <div class="setting-label">
             <span>Solar power installation</span>
             <span class="setting-hint">Saves ~80% of the annual electricity bill.</span>
@@ -742,7 +778,45 @@ function renderScenarioPage(){
             <span class="switch-slider"></span>
           </label>
         </div>
+
+        <div class="scenario-assumptions">
+          <div class="scenario-assumptions-title">
+            Data assumptions
+          </div>
+
+          <div class="scenario-assumptions-grid">
+            <span>Storage cost per m²</span>
+            <b>${formatFcfa(SCENARIO_CONSTANTS.COST_PER_M2)}</b>
+
+            <span>Sensor cost</span>
+            <b>${formatFcfa(SCENARIO_CONSTANTS.COST_PER_SENSOR)}</b>
+
+            <span>Mango reference value</span>
+            <b>${formatFcfa(SCENARIO_CONSTANTS.PRICE_PER_TONNE)} / t</b>
+
+            <span>Baseline loss rate</span>
+            <b>${SCENARIO_CONSTANTS.BASE_LOSS_PCT}%</b>
+
+            <span>Unmet storage demand</span>
+            <b>${SCENARIO_CONSTANTS.UNMET_STORAGE_DEMAND_TONNES} t / year</b>
+
+            <span>Analysis period</span>
+            <b>${SCENARIO_CONSTANTS.PROJECTION_YEARS} years</b>
+          </div>
+
+          <p class="scenario-assumptions-note">
+            Annual net benefit equals gross benefit minus operating cost.
+            Break-even is calculated from the initial investment and annual
+            net benefit.
+          </p>
+
+          <p class="scenario-assumptions-source">
+            Basis: provisional demonstration assumptions. Validation with
+            operational farm data is still required.
+          </p>
+        </div>
       </div>
+
       <div class="card scenario-card">
         <div class="section-title"><i data-lucide="trending-up" class="section-icon"></i>Results</div>
         <div class="scenario-result-row">
@@ -786,9 +860,12 @@ function renderScenarioPage(){
           <b id="resultDecision">—</b>
         </div>
         <p class="setting-hint">
-          Financial and operational values are prototype assumptions and require validation.
-        </p>
-        <div class="scenario-chart-wrap">
+  Results are calculated from the assumptions shown in the Hypothesis panel.
+</p>
+<p class="setting-hint">
+  Chart values are cumulative. M represents million FCFA.
+</p>
+<div class="scenario-chart-wrap">
           <canvas id="scenarioChart"></canvas>
         </div>
         <button type="button" class="btn-secondary scenario-export-btn" id="scenarioExportBtn">
@@ -1143,6 +1220,7 @@ document.getElementById('sidebarLogoutBtn')?.addEventListener('click', () => {
 
 // ---------------- CHARTS ----------------
 Chart.defaults.font.family = 'Inter, "Segoe UI", Arial, sans-serif';
+Chart.defaults.font.size = 12;
 
 const ANIM_DURATION = 1400;
 const ANIM_EASING = 'easeOutQuart';
@@ -1204,7 +1282,7 @@ function initCharts(){
     options:{ responsive:true, maintainAspectRatio:false,
       animation:{ duration:ANIM_DURATION, easing:ANIM_EASING },
       scales:{ y:{min:10,max:25, grid:{color:gridColor}, ticks:{color:textColor}}, x:{grid:{display:false}, ticks:{color:textColor, maxRotation:45, autoSkip:true}} },
-      plugins:{ legend:{ position:'bottom', labels:{boxWidth:10, font:{size:9.5}, color:textColor} } } }
+      plugins:{ legend:{ position:'bottom', labels:{boxWidth:10, font:{size:12}, color:textColor} } } }
   });
 
   humChart = new Chart(document.getElementById('humChart'), {
@@ -1216,7 +1294,7 @@ function initCharts(){
     options:{ responsive:true, maintainAspectRatio:false,
       animation:{ duration:ANIM_DURATION, easing:ANIM_EASING },
       scales:{ y:{min:0,max:100, grid:{color:gridColor}, ticks:{color:textColor}}, x:{grid:{display:false}, ticks:{color:textColor, maxRotation:45, autoSkip:true}} },
-      plugins:{ legend:{ position:'bottom', labels:{boxWidth:10, font:{size:9.5}, color:textColor} } } }
+      plugins:{ legend:{ position:'bottom', labels:{boxWidth:10, font:{size:12}, color:textColor} } } }
   });
 
   requestAnimationFrame(()=>{
